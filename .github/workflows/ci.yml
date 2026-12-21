@@ -10,36 +10,21 @@ permissions:
     contents: read
 
 jobs:
+    python-ci:
+        uses: alexrr04/workflows/.github/workflows/python-ci.yml@v1
+        with:
+            sync-args: --locked
+
     lint-test:
+        if: always()
+        needs: [python-ci]
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-
-            - uses: astral-sh/setup-uv@v6
-              with:
-                  enable-cache: true
-
-            - name: Install dependencies
-              run: uv sync --locked
-
-            - name: Ruff lint
-              run: uv run ruff check .
-
-            - name: Ruff format
-              run: uv run ruff format --check .
-
-            - name: Tests
-              run: uv run pytest
+            - name: All checks passed
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
 
     source-branch:
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        runs-on: ubuntu-latest
-        steps:
-            - name: Only develop, hotfix/* and release/* may target main
-              env:
-                  HEAD_REF: ${{ github.head_ref }}
-              run: |
-                  case "$HEAD_REF" in
-                      develop|hotfix/*|release/*) echo "OK: $HEAD_REF -> main" ;;
-                      *) echo "::error::PRs into main must come from develop, hotfix/* or release/* (got '$HEAD_REF')"; exit 1 ;;
-                  esac
+        uses: alexrr04/workflows/.github/workflows/source-branch.yml@v1
